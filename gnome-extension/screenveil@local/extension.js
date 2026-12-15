@@ -16,7 +16,8 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const BUS_NAME = 'org.screenveil.Veil';
 const OBJECT_PATH = '/org/screenveil/Veil';
-const BLUR_RADIUS = 70;
+const BLUR_RADIUS = 100;
+const DOWNSCALE = 2;
 const TINT = 'rgba(8, 10, 14, 0.42)';
 
 const IFACE_XML = `<node>
@@ -88,17 +89,20 @@ export default class ScreenVeilBlur extends Extension {
         const stage = global.stage;
         const width = stage.get_width();
         const height = stage.get_height();
+        const cloneWidth = Math.ceil(width / DOWNSCALE);
+        const cloneHeight = Math.ceil(height / DOWNSCALE);
 
         this._clone = new Clutter.Clone({
             source: global.window_group,
             x: 0,
             y: 0,
-            width,
-            height,
+            width: cloneWidth,
+            height: cloneHeight,
         });
         this._blur = new Clutter.BlurEffect();
         this._blur.radius = BLUR_RADIUS;
         this._clone.add_effect(this._blur);
+        this._clone.set_scale(DOWNSCALE, DOWNSCALE);
 
         this._tint = new St.Widget({
             reactive: true,

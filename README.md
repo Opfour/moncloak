@@ -13,7 +13,7 @@ A live window-blur version was tried and removed: Mutter's ClutterBlurEffect is 
 ## What it does today
 
 - One shortcut, **Ctrl+Alt+H**, raises the curtain over every monitor; the same shortcut lowers it. `install.sh` registers it as a GNOME custom shortcut pointing at `veilctl toggle`.
-- **Escape** or a mouse click also lifts it.
+- **Escape** also lifts it. A mouse click does not (a bumped touchpad corner used to drop the veil).
 - Opaque frosted overlay generated from the dark or light wallpaper, whichever has more structure, with a separate frost per monitor so mixed resolutions are not stretched. It refreshes automatically when the GNOME wallpaper changes. `VEIL_LOOK=black` gives the plain black curtain; `VEIL_LOOK=neutral` gives a generated gray frost that never uses your wallpaper.
 - `veilctl status / veil / unveil / toggle / quit` for scripting.
 - Control socket lives in `$XDG_RUNTIME_DIR/screenveil/veil.sock` with an owner-only directory and socket, and the daemon rejects connections from other users.
@@ -56,7 +56,7 @@ On KDE, add the shortcut in System Settings -> Shortcuts -> Custom Shortcuts wit
 ## Controls
 
 - Raise or lower: **Ctrl+Alt+H**
-- Dismiss while veiled: **Escape**, a mouse click, or Ctrl+Alt+H again
+- Dismiss while veiled: **Escape** or Ctrl+Alt+H again
 - Status: `./veilctl status`
 - Manual: `./veilctl toggle`, `./veilctl veil`, `./veilctl unveil`
 

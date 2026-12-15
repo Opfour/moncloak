@@ -233,6 +233,25 @@ def test_set_visible_toggles_lockdown(monkeypatch):
     assert calls == ["apply", "restore"]
 
 
+def test_click_does_not_dismiss_veil(monkeypatch):
+    from gi.repository import GObject, Gdk, Gtk
+
+    display = Gdk.Display.get_default()
+    if display is None:
+        pytest.skip("needs a display")
+    monkeypatch.setattr(veil, "LOOK", "black")
+    v = veil.Veil()
+    v._create_windows(display)
+    try:
+        sig = GObject.signal_lookup("button-press-event", Gtk.Window)
+        assert v.windows
+        for win in v.windows:
+            assert not GObject.signal_has_handler_pending(win, sig, 0, False)
+    finally:
+        for win in v.windows:
+            win.destroy()
+
+
 def test_handle_times_out_on_silent_client():
     import socket
     import time

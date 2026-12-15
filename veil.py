@@ -2,7 +2,8 @@
 """ScreenVeil minimal veil daemon (Linux).
 
 One borderless window per monitor. `veilctl toggle` (or a desktop shortcut
-bound to it) raises or lowers the curtain. Escape or a click also lifts it.
+bound to it) raises or lowers the curtain. Escape also lifts it; a click does
+not, so a bumped touchpad cannot drop the veil.
 
 Look: a frosted-glass overlay built from your desktop wallpaper (blurred and
 tinted), or a plain black curtain with VEIL_LOOK=black. This is not a live
@@ -306,7 +307,6 @@ class Veil:
             win.set_type_hint(Gdk.WindowTypeHint.SPLASHSCREEN)
             win.connect("draw", self._on_draw)
             win.connect("key-press-event", self._on_key)
-            win.connect("button-press-event", lambda *_: self.set_visible(False))
             win.connect("delete-event", lambda *_: self.quit())
             win.fullscreen_on_monitor(screen, i)
             win._veil_frost = curtain_pixbuf(mw, mh) if LOOK != "black" else None

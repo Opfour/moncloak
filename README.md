@@ -6,18 +6,19 @@ Inspired by [ScreenVeil](https://github.com/SalmaGz/ScreenVeil-Download) (Window
 
 ## Status: minimal sketch
 
-The veil is currently **opaque black**, not a frosted blur. That is deliberate: on Wayland, apps cannot blur what is behind them (blurring is the compositor's job), so the honest minimal version is a solid curtain. Real blur lands in the roadmap per-compositor.
+The curtain is a **frosted-glass overlay** built from your desktop wallpaper: heavily blurred, darkened, and tinted. It is not a live blur of your windows, because on GNOME/Wayland an ordinary app cannot blur what is behind it (blurring is the compositor's job). The frost hides everything either way; it just looks like frosted glass instead of a black screen. `VEIL_LOOK=black` gives the plain black curtain back.
 
 ## What it does today
 
-- One shortcut, **Ctrl+Alt+H**, raises an opaque curtain over every monitor; the same shortcut lowers it. `install.sh` registers it as a GNOME custom shortcut pointing at `veilctl toggle`.
+- One shortcut, **Ctrl+Alt+H**, raises the curtain over every monitor; the same shortcut lowers it. `install.sh` registers it as a GNOME custom shortcut pointing at `veilctl toggle`.
 - **Escape** or a mouse click also lifts the curtain.
+- Frosted look by default (`VEIL_LOOK=black` for the old black curtain).
 - `veilctl status / veil / unveil / toggle / quit` for scripting.
 - 100% offline. No network, no accounts, no telemetry, no special permissions.
 
 ## What it does not do (yet)
 
-- Frosted-glass blur (see Roadmap)
+- Live blur of the actual screen content. That needs the compositor; on GNOME it would take a small Shell extension (snapshot + blur) rather than this app. See Roadmap.
 - Disguise mode (show your wallpaper instead)
 - Covering only part of the screen
 - Auto-veil when you step away (idle detection)
@@ -29,6 +30,7 @@ The veil is currently **opaque black**, not a frosted blur. That is deliberate: 
 - Linux on X11 or Wayland.
 - Python 3 with PyGObject and GTK 3. On Ubuntu/Debian: `sudo apt install python3-gi`.
   Note: use an interpreter that has `gi`. On this machine that is `/usr/bin/python3`; the default `python3` (pyenv) does not.
+- Pillow for the frosted look: `sudo apt install python3-pil`. Without it the curtain falls back to black.
 - Nothing else. No display server extensions, no root.
 
 ## Run it
@@ -40,6 +42,8 @@ The veil is currently **opaque black**, not a frosted blur. That is deliberate: 
 `install.sh` installs and starts the `veil.service` systemd user unit (so the daemon survives logins) and registers the GNOME custom shortcut **Ctrl+Alt+H** -> `veilctl toggle`.
 
 Toggle manually with `./veilctl toggle` and check state with `./veilctl status`.
+
+For the plain black curtain instead of frost, add `Environment=VEIL_LOOK=black` to the `[Service]` section of `~/.config/systemd/user/veil.service`, then `systemctl --user daemon-reload && systemctl --user restart veil`.
 
 On KDE, add the shortcut in System Settings -> Shortcuts -> Custom Shortcuts with command `veilctl toggle` and binding Ctrl+Alt+H.
 
@@ -60,7 +64,7 @@ The current tests cover `veilctl`'s protocol behavior without needing a display.
 
 ## Roadmap
 
-1. Real blur where the compositor allows it: KWin window rules on KDE, picom blur tags on X11. Opaque fallback elsewhere.
+1. Live blur of actual screen content: a small GNOME Shell extension that snapshots and blurs the real screen; KWin window rules on KDE; picom blur tags on X11.
 2. Disguise mode (render your own wallpaper image behind the curtain).
 3. Partial covers (pin a box over one app, remove only by shortcut).
 4. Auto-veil on idle via logind `IdleHint` / D-Bus.

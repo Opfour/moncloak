@@ -44,6 +44,16 @@ LOOK = os.environ.get("VEIL_LOOK", "frost").lower()
 TINT = (0.06, 0.07, 0.10, 0.45)
 
 
+def _env_int(name, default=0):
+    try:
+        return max(0, int(os.environ.get(name, str(default))))
+    except ValueError:
+        return default
+
+
+IDLE_SECONDS = _env_int("VEIL_IDLE_SECONDS", 0)
+
+
 def _wallpaper_candidates():
     """Existing wallpaper files from GNOME settings, dark and light."""
     paths = []
@@ -168,6 +178,8 @@ class Veil:
         self.windows = []
         self.monitors = []
         self._bg = None
+        self._auto_veiled = False
+        self._idle_proxy = None
 
     def build(self):
         display = Gdk.Display.get_default()
@@ -196,6 +208,48 @@ class Veil:
             self.windows.append(win)
         if LOOK == "frost":
             self._watch_wallpaper()
+        if IDLE_SECONDS > 0:
+            self._start_idle_monitor()
+
+    def _start_idle_monitor(self):
+        try:
+            conn = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            self._idle_proxy = Gio.DBusProxy.new_sync(
+                conn,
+                Gio.DBusProxyFlags.NONE,
+                None,
+                "org.gnome.Mutter.IdleMonitor",
+                "/org/gnome/Mutter/IdleMonitor/Core",
+                "org.gnome.Mutter.IdleMonitor",
+                None,
+            )
+        except GLib.Error:
+            self._idle_proxy = None
+            print("veil: IdleMonitor unavailable; auto-veil off", file=sys.stderr)
+            return
+        GLib.timeout_add_seconds(2, self._poll_idle)
+        print("veil: auto-veil after %d s idle" % IDLE_SECONDS, file=sys.stderr)
+
+    def _poll_idle(self):
+        if self._idle_proxy is None:
+            return False
+        try:
+            result = self._idle_proxy.call_sync(
+                "GetIdletime", None, Gio.DBusCallFlags.NONE, 1000, None
+            )
+            idle_ms = int(result.unpack()[0])
+        except GLib.Error:
+            self._idle_proxy = None
+            print("veil: IdleMonitor lost; auto-veil off", file=sys.stderr)
+            return False
+        idle_s = idle_ms / 1000.0
+        if idle_s >= IDLE_SECONDS and not self.visible:
+            self._auto_veiled = True
+            self.set_visible(True)
+        elif idle_s < IDLE_SECONDS and self._auto_veiled:
+            self._auto_veiled = False
+            self.set_visible(False)
+        return True
 
     def _watch_wallpaper(self):
         try:

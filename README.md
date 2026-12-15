@@ -17,6 +17,7 @@ A live window-blur version was tried and removed: Mutter's ClutterBlurEffect is 
 - Opaque frosted overlay generated from the dark or light wallpaper, whichever has more structure, with a separate frost per monitor so mixed resolutions are not stretched. It refreshes automatically when the GNOME wallpaper changes. `VEIL_LOOK=black` gives the plain black curtain; `VEIL_LOOK=neutral` gives a generated gray frost that never uses your wallpaper.
 - `veilctl status / veil / unveil / toggle / quit` for scripting.
 - Control socket lives in `$XDG_RUNTIME_DIR/screenveil/veil.sock` with an owner-only directory and socket, and the daemon rejects connections from other users.
+- Optional auto-veil: set `VEIL_IDLE_SECONDS=300` in the unit environment and the curtain raises itself after that many seconds with no keyboard or mouse input, then lifts when input returns. Off by default, GNOME only.
 - 100% offline. No network, no accounts, no telemetry, no special permissions.
 
 ## What it does not do (yet)
@@ -24,7 +25,6 @@ A live window-blur version was tried and removed: Mutter's ClutterBlurEffect is 
 - Live blur of actual screen content. Snapshot blur is the planned version.
 - Disguise mode (show a clean wallpaper instead of a frosted one).
 - Covering only part of the screen.
-- Auto-veil when you step away (idle detection).
 - Tray icon, themes, config file.
 - Blocking Alt+Tab / Win+Tab while veiled. Those keys belong to the compositor on Linux; no app can suppress them on Wayland. This feature is Windows-only and stays that way.
 
@@ -47,6 +47,8 @@ This installs and starts the `veil.service` systemd user unit (so the daemon sur
 Toggle manually with `./veilctl toggle` and check state with `./veilctl status`.
 
 Looks: `frost` (default, blurred wallpaper), `black`, or `neutral` (generated gray frost, no wallpaper). Set it with `Environment=VEIL_LOOK=neutral` in the `[Service]` section of `~/.config/systemd/user/veil.service`, then `systemctl --user daemon-reload && systemctl --user restart veil`.
+
+Auto-veil: add `Environment=VEIL_IDLE_SECONDS=300` to `[Service]`, then daemon-reload and restart. The daemon polls Mutter's IdleMonitor and lifts the curtain automatically when input returns. If IdleMonitor is unavailable it logs that auto-veil is off.
 
 On KDE, add the shortcut in System Settings -> Shortcuts -> Custom Shortcuts with command `veilctl toggle` and binding Ctrl+Alt+H.
 
@@ -78,8 +80,7 @@ The current tests cover `veilctl`'s protocol behavior without needing a display.
 2. Compositor blur elsewhere: KWin window rules on KDE, picom blur tags on X11.
 3. Disguise mode (clean wallpaper image behind the curtain).
 4. Partial covers (pin a box over one app, remove only by shortcut).
-5. Auto-veil on idle via logind `IdleHint` / D-Bus.
-6. Tray icon, themes, config file, packaging.
+5. Tray icon, themes, config file, packaging.
 
 ## Known limitations
 

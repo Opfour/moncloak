@@ -10,7 +10,7 @@ The veil is currently **opaque black**, not a frosted blur. That is deliberate: 
 
 ## What it does today
 
-- One shortcut (default suggestion: **Ctrl+Alt+H**) raises an opaque curtain over every monitor; the same shortcut lowers it.
+- One shortcut, **Ctrl+Alt+H**, raises an opaque curtain over every monitor; the same shortcut lowers it. On this machine it is registered as a GNOME custom shortcut (`dconf`, `veil0`) pointing at `veilctl toggle`.
 - **Escape** or a mouse click also lifts the curtain.
 - `veilctl status / veil / unveil / toggle / quit` for scripting.
 - 100% offline. No network, no accounts, no telemetry, no special permissions.

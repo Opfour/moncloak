@@ -10,7 +10,7 @@ The veil is currently **opaque black**, not a frosted blur. That is deliberate: 
 
 ## What it does today
 
-- One shortcut, **Ctrl+Alt+H**, raises an opaque curtain over every monitor; the same shortcut lowers it. On this machine it is registered as a GNOME custom shortcut (`dconf`, `veil0`) pointing at `veilctl toggle`.
+- One shortcut, **Ctrl+Alt+H**, raises an opaque curtain over every monitor; the same shortcut lowers it. `install.sh` registers it as a GNOME custom shortcut pointing at `veilctl toggle`.
 - **Escape** or a mouse click also lifts the curtain.
 - `veilctl status / veil / unveil / toggle / quit` for scripting.
 - 100% offline. No network, no accounts, no telemetry, no special permissions.
@@ -34,34 +34,21 @@ The veil is currently **opaque black**, not a frosted blur. That is deliberate: 
 ## Run it
 
 ```sh
-# start the daemon (starts hidden, stays in the foreground)
+./install.sh
+```
+
+`install.sh` installs and starts the `veil.service` systemd user unit (so the daemon survives logins) and registers the GNOME custom shortcut **Ctrl+Alt+H** -> `veilctl toggle`.
+
+Toggle manually with `./veilctl toggle` and check state with `./veilctl status`.
+
+On KDE, add the shortcut in System Settings -> Shortcuts -> Custom Shortcuts with command `veilctl toggle` and binding Ctrl+Alt+H.
+
+For a one-off run without installing:
+
+```sh
 /usr/bin/python3 veil.py &
-
-# raise / lower the curtain
 ./veilctl toggle
-./veilctl status
 ```
-
-Bind the shortcut in your desktop settings so it works from anywhere:
-
-- GNOME: Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts → set keys to Ctrl+Alt+H, command to `/home/david/screenveil-linux/veilctl toggle` (use the absolute path).
-- KDE: System Settings → Shortcuts → Add New → Custom Shortcuts.
-
-Optional, keep it alive across logins (`~/.config/systemd/user/veil.service`):
-
-```ini
-[Unit]
-Description=ScreenVeil veil daemon
-
-[Service]
-ExecStart=/usr/bin/python3 /home/david/screenveil-linux/veil.py
-Restart=on-failure
-
-[Install]
-WantedBy=default.target
-```
-
-Then `systemctl --user enable --now veil`.
 
 ## Tests
 

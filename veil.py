@@ -37,10 +37,6 @@ SOCK_PATH = os.environ.get(
 LOOK = os.environ.get("VEIL_LOOK", "frost").lower()
 TINT = (0.06, 0.07, 0.10, 0.45)
 
-EXT_BUS = "org.screenveil.Veil"
-EXT_PATH = "/org/screenveil/Veil"
-EXT_IFACE = "org.screenveil.Veil"
-
 
 def _wallpaper_candidates():
     """Existing wallpaper files from GNOME settings, dark and light."""
@@ -122,7 +118,6 @@ class Veil:
         self.visible = False
         self.windows = []
         self.frost = None
-        self.ext = None
 
     def build(self):
         display = Gdk.Display.get_default()
@@ -152,60 +147,20 @@ class Veil:
             win.fullscreen_on_monitor(screen, i)
             self.windows.append(win)
 
-    def _ext_proxy(self):
-        if self.ext is None:
-            conn = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-            self.ext = Gio.DBusProxy.new_sync(
-                conn,
-                Gio.DBusProxyFlags.DO_NOT_AUTO_START
-                | Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES,
-                None,
-                EXT_BUS,
-                EXT_PATH,
-                EXT_IFACE,
-                None,
-            )
-        return self.ext
-
-    def _ext_call(self, method):
-        """Call the GNOME Shell extension; False if it is not available."""
-        try:
-            self._ext_proxy().call_sync(
-                method, None, Gio.DBusCallFlags.NONE, 1500, None
-            )
-            return True
-        except GLib.Error:
-            self.ext = None
-            return False
-
-    def current_visible(self):
-        """Visible state, preferring the Shell extension's own answer."""
-        try:
-            result = self._ext_proxy().call_sync(
-                "GetVisible", None, Gio.DBusCallFlags.NONE, 1500, None
-            )
-            return bool(result.unpack()[0])
-        except GLib.Error:
-            self.ext = None
-            return self.visible
-
     def set_visible(self, visible):
-        if self._ext_call("Show" if visible else "Hide"):
-            self.visible = visible
-            return
         if not self.windows:
-            print("veil: no display and no Shell extension; cannot show", file=sys.stderr)
+            print("veil: no display; cannot show", file=sys.stderr)
             return
         for win in self.windows:
             if visible:
                 win.show_all()
                 win.fullscreen()
+                win.present()
             else:
                 win.hide()
         self.visible = visible
 
     def quit(self):
-        self._ext_call("Hide")
         for win in self.windows:
             win.destroy()
         Gtk.main_quit()
@@ -240,11 +195,11 @@ def dispatch(command, veil):
     elif command == "unveil":
         veil.set_visible(False)
     elif command == "toggle":
-        veil.set_visible(not veil.current_visible())
+        veil.set_visible(not veil.visible)
     elif command == "quit":
         veil.quit()
     elif command == "status":
-        return "veiled" if veil.current_visible() else "unveiled"
+        return "veiled" if veil.visible else "unveiled"
     else:
         return "unknown command: %s" % command
     return "veiled" if veil.visible else "unveiled"

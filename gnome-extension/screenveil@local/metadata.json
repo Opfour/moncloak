@@ -1,7 +1,0 @@
-{
-  "name": "ScreenVeil Blur",
-  "description": "Live blurred privacy curtain over all windows. Controlled over D-Bus by veilctl.",
-  "uuid": "screenveil@local",
-  "shell-version": ["50"],
-  "version": 1
-}

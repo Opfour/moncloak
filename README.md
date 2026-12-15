@@ -6,21 +6,21 @@ Inspired by [ScreenVeil](https://github.com/SalmaGz/ScreenVeil-Download) (Window
 
 ## Status: working, frosted overlay
 
-The default and recommended mode is an opaque frosted-glass overlay built from your desktop wallpaper: heavily blurred, grained, darkened, and tinted. It hides everything because it is opaque. There is no screen content underneath to read, and it needs no screenshots, compositor hooks, or permissions.
+The curtain is an opaque frosted-glass overlay built from your desktop wallpaper: heavily blurred, grained, darkened, and tinted. It hides everything because it is opaque. There is no screen content underneath to read, and it needs no screenshots, compositor hooks, or permissions.
 
-A GNOME Shell extension for true live blur is included but **off by default**. It is experimental: Mutter's ClutterBlurEffect is a fixed 3x3 kernel, so the live version could not reach privacy-grade blur on a high-resolution display. Snapshot blur is next on the roadmap.
+A live window-blur version was tried and removed: Mutter's ClutterBlurEffect is a fixed 3x3 kernel and could not reach privacy-grade blur on a high-resolution display. Snapshot blur is next on the roadmap.
 
 ## What it does today
 
 - One shortcut, **Ctrl+Alt+H**, raises the curtain over every monitor; the same shortcut lowers it. `install.sh` registers it as a GNOME custom shortcut pointing at `veilctl toggle`.
 - **Escape** or a mouse click also lifts it.
-- Opaque frosted overlay by default, generated from the dark or light wallpaper, whichever has more structure. `VEIL_LOOK=black` gives the plain black curtain.
+- Opaque frosted overlay generated from the dark or light wallpaper, whichever has more structure. `VEIL_LOOK=black` gives the plain black curtain.
 - `veilctl status / veil / unveil / toggle / quit` for scripting.
 - 100% offline. No network, no accounts, no telemetry, no special permissions.
 
 ## What it does not do (yet)
 
-- Live blur of actual screen content. The optional Shell extension attempts it; snapshot blur is the planned robust version.
+- Live blur of actual screen content. Snapshot blur is the planned version.
 - Disguise mode (show a clean wallpaper instead of a frosted one).
 - Covering only part of the screen.
 - Auto-veil when you step away (idle detection).
@@ -41,7 +41,7 @@ A GNOME Shell extension for true live blur is included but **off by default**. I
 ./install.sh
 ```
 
-This installs and starts the `veil.service` systemd user unit (so the daemon survives logins), registers the GNOME shortcut **Ctrl+Alt+H** -> `veilctl toggle`, and leaves the experimental Shell extension disabled.
+This installs and starts the `veil.service` systemd user unit (so the daemon survives logins) and registers the GNOME shortcut **Ctrl+Alt+H** -> `veilctl toggle`.
 
 Toggle manually with `./veilctl toggle` and check state with `./veilctl status`.
 
@@ -55,24 +55,6 @@ On KDE, add the shortcut in System Settings -> Shortcuts -> Custom Shortcuts wit
 - Dismiss while veiled: **Escape**, a mouse click, or Ctrl+Alt+H again
 - Status: `./veilctl status`
 - Manual: `./veilctl toggle`, `./veilctl veil`, `./veilctl unveil`
-
-## Experimental live blur (optional)
-
-```sh
-./install.sh --with-live-blur
-```
-
-This copies `gnome-extension/screenveil@local` into `~/.local/share/gnome-shell/extensions`, adds it to `org.gnome.shell enabled-extensions`, and tries to enable it. GNOME scans extension directories and loads extension code only at login, so it activates after one logout and login.
-
-The extension exports `org.screenveil.Veil` over D-Bus with `Show`, `Hide`, `Toggle`, `GetVisible`, `GetBlur`, and `SetBlur`. The daemon uses it when present and falls back to frost windows when it is disabled or absent.
-
-Blur strength is a resolution divisor, not a percentage. `8` renders the clone at one eighth of screen resolution, `1` is mild, `16` is maximum fog. It is remembered in `~/.config/screenveil/blur`:
-
-```sh
-gdbus call --session --dest org.screenveil.Veil --object-path /org/screenveil/Veil --method org.screenveil.Veil.SetBlur 8
-```
-
-Known issue: on high-resolution displays the clone-based blur can remain partly readable. Use the default frosted overlay if that happens.
 
 For a one-off run without installing:
 
@@ -91,7 +73,7 @@ The current tests cover `veilctl`'s protocol behavior without needing a display.
 
 ## Roadmap
 
-1. Snapshot blur: the extension or daemon grabs one still of the real screen, downsamples it hard, and displays it full screen. Static but guaranteed unreadable, with the real screen as the base.
+1. Snapshot blur: capture one still of the real screen, downsample it hard, and display it full screen. Static but guaranteed unreadable, with the real screen as the base.
 2. Compositor blur elsewhere: KWin window rules on KDE, picom blur tags on X11.
 3. Disguise mode (clean wallpaper image behind the curtain).
 4. Partial covers (pin a box over one app, remove only by shortcut).
@@ -102,7 +84,7 @@ The current tests cover `veilctl`'s protocol behavior without needing a display.
 
 - Wayland decides where windows go, so covering every monitor from every monitor is best-effort; on X11 it is exact.
 - While veiled, your screensaver/lock still works normally. The veil is not a lock; use Super+L to actually lock.
-- The default frost is wallpaper-based, not a blur of your open windows. That is deliberate: it is the only way to guarantee privacy without compositor support.
+- The frost is wallpaper-based, not a blur of your open windows. That is deliberate: it is the only way to guarantee privacy without compositor support.
 
 ## License
 

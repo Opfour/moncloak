@@ -8,6 +8,7 @@ import os
 import socket
 import sys
 
+
 def _sock_path():
     runtime = os.environ.get("XDG_RUNTIME_DIR")
     if runtime:

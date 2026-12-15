@@ -28,6 +28,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
+
 def _sock_path():
     runtime = os.environ.get("XDG_RUNTIME_DIR")
     if runtime:
@@ -149,8 +150,13 @@ def _wallpaper_candidates():
 def _pixbuf_from_rgb(data, width, height):
     try:
         return GdkPixbuf.Pixbuf.new_from_bytes(
-            GLib.Bytes.new(data), GdkPixbuf.Colorspace.RGB, False, 8,
-            width, height, width * 3,
+            GLib.Bytes.new(data),
+            GdkPixbuf.Colorspace.RGB,
+            False,
+            8,
+            width,
+            height,
+            width * 3,
         )
     except GLib.Error:
         return None
@@ -245,7 +251,6 @@ def curtain_pixbuf(width, height):
     return frost_pixbuf(width, height)
 
 
-
 class Veil:
     """One window per monitor, shown and hidden as a unit."""
 
@@ -294,7 +299,8 @@ class Veil:
     def _create_windows(self, display):
         screen = display.get_default_screen()
         self.monitors = []
-        for i in range(display.get_n_monitors()):  # Wayland-safe (X11 has get_monitors())
+        # get_monitor(i) is Wayland-safe (X11 has get_monitors())
+        for i in range(display.get_n_monitors()):
             geo = display.get_monitor(i).get_geometry()
             self.monitors.append((geo.width, geo.height))
         for i, (mw, mh) in enumerate(self.monitors):

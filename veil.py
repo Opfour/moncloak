@@ -217,14 +217,16 @@ class Veil:
 
     def _rebuild(self):
         self._rebuild_id = None
-        was_visible, auto = self.visible, self._auto_veiled
-        for win in self.windows:
-            win.destroy()
+        display = Gdk.Display.get_default()
+        if display is None:
+            return False
+        old = self.windows
         self.windows = []
-        self.visible = False
-        self._create_windows(Gdk.Display.get_default())
-        if was_visible:
-            self.set_visible(True, auto=auto)
+        self._create_windows(display)
+        if self.visible:
+            self.set_visible(True, auto=self._auto_veiled)  # cover before uncovering
+        for win in old:
+            win.destroy()
         return False
 
     def _create_windows(self, display):
@@ -248,11 +250,11 @@ class Veil:
             win.fullscreen_on_monitor(screen, i)
             win._veil_frost = curtain_pixbuf(mw, mh) if LOOK != "black" else None
             self.windows.append(win)
-        for i in range(display.get_n_monitors()):
-            mon = display.get_monitor(i)
+        current = [display.get_monitor(i) for i in range(display.get_n_monitors())]
+        for mon in current:
             if mon not in self._watched:
-                self._watched.append(mon)
                 mon.connect("notify::geometry", self._on_monitors_changed)
+        self._watched = current
 
     def _start_idle_monitor(self):
         try:
@@ -401,9 +403,12 @@ def _already_running(path):
     probe.settimeout(1.0)
     try:
         probe.connect(path)
-        return True
-    except OSError:
+    except (ConnectionRefusedError, FileNotFoundError):
         return False
+    except OSError:
+        return True  # timeout, full backlog, etc.: a daemon may be alive
+    else:
+        return True
     finally:
         probe.close()
 

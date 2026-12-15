@@ -77,6 +77,50 @@ def test_already_running(tmp_path):
     assert veil._already_running(path) is False
 
 
+def test_already_running_true_when_probe_times_out(monkeypatch):
+    class Hung:
+        def settimeout(self, _t):
+            pass
+
+        def connect(self, _p):
+            raise TimeoutError
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(veil.socket, "socket", lambda *a: Hung())
+    assert veil._already_running("/x") is True
+
+
+def test_rebuild_shows_new_windows_before_destroying_old(monkeypatch):
+    log = []
+
+    def stub(name):
+        return type(
+            "W",
+            (),
+            dict(
+                show_all=lambda s: log.append("show " + name),
+                fullscreen=lambda s: None,
+                present=lambda s: None,
+                hide=lambda s: None,
+                destroy=lambda s: log.append("destroy " + name),
+            ),
+        )()
+
+    v = veil.Veil()
+    v.visible = True
+    v.windows = [stub("old")]
+    monkeypatch.setattr(veil.Gdk.Display, "get_default", staticmethod(lambda: object()))
+    monkeypatch.setattr(
+        v, "_create_windows", lambda display: v.windows.append(stub("new"))
+    )
+    v._rebuild()
+    assert log == ["show new", "destroy old"]
+    assert v.visible is True
+    assert len(v.windows) == 1
+
+
 def test_handle_times_out_on_silent_client():
     import socket
     import time

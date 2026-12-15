@@ -9,6 +9,7 @@
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -16,8 +17,8 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const BUS_NAME = 'org.screenveil.Veil';
 const OBJECT_PATH = '/org/screenveil/Veil';
-const BLUR_RADIUS = 100;
-const DOWNSCALE = 2;
+const BLUR_RADIUS = 2;
+const DEFAULT_DOWNSCALE = 8;
 const TINT = 'rgba(8, 10, 14, 0.42)';
 
 const IFACE_XML = `<node>
@@ -27,6 +28,13 @@ const IFACE_XML = `<node>
     <method name="Toggle"/>
     <method name="GetVisible">
       <arg type="b" direction="out"/>
+    </method>
+    <method name="GetBlur">
+      <arg type="i" direction="out"/>
+    </method>
+    <method name="SetBlur">
+      <arg type="i" direction="in"/>
+      <arg type="i" direction="out"/>
     </method>
   </interface>
 </node>`;
@@ -39,6 +47,7 @@ export default class ScreenVeilBlur extends Extension {
         this._blur = null;
         this._grab = null;
         this._shownAt = 0;
+        this._downscale = this._loadBlur();
 
         this._exported = Gio.DBusExportedObject.wrapJSObject(IFACE_XML, this);
         this._exported.export(Gio.DBus.session, OBJECT_PATH);
@@ -83,14 +92,57 @@ export default class ScreenVeilBlur extends Extension {
         return this._visible;
     }
 
+    GetBlur() {
+        return this._downscale;
+    }
+
+    SetBlur(level) {
+        const value = Math.max(1, Math.min(16, Math.round(level)));
+        this._downscale = value;
+        this._saveBlur(value);
+        if (this._visible) {
+            this._hide();
+            this._show();
+        }
+        return value;
+    }
+
+    _blurPath() {
+        return GLib.build_filenamev([GLib.get_user_config_dir(), 'screenveil', 'blur']);
+    }
+
+    _loadBlur() {
+        try {
+            const [ok, data] = GLib.file_get_contents(this._blurPath());
+            if (ok) {
+                const value = parseInt(new TextDecoder().decode(data), 10);
+                if (value >= 1 && value <= 16)
+                    return value;
+            }
+        } catch (e) {
+            // fall through to default
+        }
+        return DEFAULT_DOWNSCALE;
+    }
+
+    _saveBlur(value) {
+        try {
+            const dir = GLib.build_filenamev([GLib.get_user_config_dir(), 'screenveil']);
+            GLib.mkdir_with_parents(dir, 0o700);
+            GLib.file_set_contents(this._blurPath(), `${value}\n`);
+        } catch (e) {
+            console.error(`screenveil: save blur failed: ${e}`);
+        }
+    }
+
     _show() {
         if (this._visible)
             return;
         const stage = global.stage;
         const width = stage.get_width();
         const height = stage.get_height();
-        const cloneWidth = Math.ceil(width / DOWNSCALE);
-        const cloneHeight = Math.ceil(height / DOWNSCALE);
+        const cloneWidth = Math.ceil(width / this._downscale);
+        const cloneHeight = Math.ceil(height / this._downscale);
 
         this._clone = new Clutter.Clone({
             source: global.window_group,
@@ -102,7 +154,7 @@ export default class ScreenVeilBlur extends Extension {
         this._blur = new Clutter.BlurEffect();
         this._blur.radius = BLUR_RADIUS;
         this._clone.add_effect(this._blur);
-        this._clone.set_scale(DOWNSCALE, DOWNSCALE);
+        this._clone.set_scale(this._downscale, this._downscale);
 
         this._tint = new St.Widget({
             reactive: true,

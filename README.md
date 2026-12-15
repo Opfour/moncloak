@@ -52,6 +52,12 @@ On KDE, add the shortcut in System Settings -> Shortcuts -> Custom Shortcuts wit
 
 The extension exports `org.screenveil.Veil` over D-Bus; the daemon calls `Show`/`Hide` there when it is present. If the extension is disabled or absent, the daemon shows its own frost windows.
 
+Blur strength is a resolution divisor, not a percentage: `8` renders the clone at one eighth of screen resolution. Change it live (1 is mild, 16 is maximum fog) and it is remembered in `~/.config/screenveil/blur`:
+
+```sh
+gdbus call --session --dest org.screenveil.Veil --object-path /org/screenveil/Veil --method org.screenveil.Veil.SetBlur 8
+```
+
 For a one-off run without installing:
 
 ```sh

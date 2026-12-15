@@ -16,6 +16,7 @@ AGPL-3.0. See LICENSE.
 import os
 import signal
 import socket
+import struct
 import sys
 
 import gi
@@ -25,14 +26,19 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
-SOCK_PATH = os.environ.get(
-    "VEIL_SOCK",
-    os.path.join(
-        os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")),
-        "screenveil",
-        "veil.sock",
-    ),
-)
+def _sock_path():
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime:
+        base = os.path.join(runtime, "screenveil")
+    else:
+        base = os.path.join(
+            os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")),
+            "screenveil",
+        )
+    return os.environ.get("VEIL_SOCK", os.path.join(base, "veil.sock"))
+
+
+SOCK_PATH = _sock_path()
 
 LOOK = os.environ.get("VEIL_LOOK", "frost").lower()
 TINT = (0.06, 0.07, 0.10, 0.45)
@@ -205,9 +211,24 @@ def dispatch(command, veil):
     return "veiled" if veil.visible else "unveiled"
 
 
+def _peer_uid(conn):
+    try:
+        raw = conn.getsockopt(
+            socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")
+        )
+        _pid, uid, _gid = struct.unpack("3i", raw)
+        return uid
+    except (AttributeError, OSError):
+        return None
+
+
 def handle(conn, veil):
     try:
         with conn:
+            uid = _peer_uid(conn)
+            if uid is not None and uid != os.getuid():
+                conn.sendall(b"denied\n")
+                return
             command = conn.recv(64).decode(errors="replace").strip().lower()
             conn.sendall(dispatch(command, veil).encode() + b"\n")
     except OSError:
@@ -219,11 +240,21 @@ def main():
     veil.build()
     veil.set_visible(False)
 
-    os.makedirs(os.path.dirname(SOCK_PATH), exist_ok=True)
+    sock_dir = os.path.dirname(SOCK_PATH)
+    os.umask(0o077)
+    os.makedirs(sock_dir, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(sock_dir, 0o700)
+    except OSError:
+        pass
     if os.path.exists(SOCK_PATH):
         os.unlink(SOCK_PATH)
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(SOCK_PATH)
+    try:
+        os.chmod(SOCK_PATH, 0o600)
+    except OSError:
+        pass
     server.listen(8)
     server.setblocking(False)
 

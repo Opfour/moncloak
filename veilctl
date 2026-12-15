@@ -8,14 +8,19 @@ import os
 import socket
 import sys
 
-SOCK_PATH = os.environ.get(
-    "VEIL_SOCK",
-    os.path.join(
-        os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")),
-        "screenveil",
-        "veil.sock",
-    ),
-)
+def _sock_path():
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime:
+        base = os.path.join(runtime, "screenveil")
+    else:
+        base = os.path.join(
+            os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")),
+            "screenveil",
+        )
+    return os.environ.get("VEIL_SOCK", os.path.join(base, "veil.sock"))
+
+
+SOCK_PATH = _sock_path()
 
 
 def main():

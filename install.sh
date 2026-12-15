@@ -57,4 +57,32 @@ PY
   echo "GNOME shortcut Ctrl+Alt+H -> $here/veilctl toggle"
 fi
 
+# 3. GNOME Shell extension for true live blur. GNOME scans extension
+#    directories only at login, so this takes effect on the next login.
+ext_src="$here/gnome-extension/screenveil@local"
+ext_dst="$HOME/.local/share/gnome-shell/extensions/screenveil@local"
+if [ -d "$ext_src" ]; then
+  mkdir -p "$(dirname "$ext_dst")"
+  rm -rf "$ext_dst"
+  cp -r "$ext_src" "$ext_dst"
+  if command -v gsettings >/dev/null 2>&1; then
+    python3 - <<'PY'
+import ast
+import subprocess
+
+key = ("org.gnome.shell", "enabled-extensions")
+raw = subprocess.check_output(["gsettings", "get", *key], text=True).strip()
+current = [] if raw == "@as []" else list(ast.literal_eval(raw))
+if "screenveil@local" not in current:
+    current.append("screenveil@local")
+    subprocess.check_call(
+        ["gsettings", "set", *key, str(current)]
+    )
+PY
+  fi
+  command -v gnome-extensions >/dev/null 2>&1 \
+    && gnome-extensions enable screenveil@local >/dev/null 2>&1 || true
+  echo "GNOME Shell extension installed; live blur activates at your next login."
+fi
+
 echo "veil.service enabled and started"

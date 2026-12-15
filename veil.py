@@ -37,6 +37,10 @@ SOCK_PATH = os.environ.get(
 LOOK = os.environ.get("VEIL_LOOK", "frost").lower()
 TINT = (0.06, 0.07, 0.10, 0.45)
 
+EXT_BUS = "org.screenveil.Veil"
+EXT_PATH = "/org/screenveil/Veil"
+EXT_IFACE = "org.screenveil.Veil"
+
 
 def _wallpaper_candidates():
     """Existing wallpaper files from GNOME settings, dark and light."""
@@ -118,6 +122,7 @@ class Veil:
         self.visible = False
         self.windows = []
         self.frost = None
+        self.ext = None
 
     def build(self):
         display = Gdk.Display.get_default()
@@ -144,7 +149,33 @@ class Veil:
             win.fullscreen_on_monitor(screen, i)
             self.windows.append(win)
 
+    def _ext_call(self, method):
+        """Call the GNOME Shell extension; False if it is not available."""
+        try:
+            if self.ext is None:
+                conn = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+                self.ext = Gio.DBusProxy.new_sync(
+                    conn,
+                    Gio.DBusProxyFlags.DO_NOT_AUTO_START
+                    | Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES,
+                    None,
+                    EXT_BUS,
+                    EXT_PATH,
+                    EXT_IFACE,
+                    None,
+                )
+            self.ext.call_sync(
+                method, None, Gio.DBusCallFlags.NONE, 1500, None
+            )
+            return True
+        except GLib.Error:
+            self.ext = None
+            return False
+
     def set_visible(self, visible):
+        if self._ext_call("Show" if visible else "Hide"):
+            self.visible = visible
+            return
         for win in self.windows:
             if visible:
                 win.show_all()
@@ -154,6 +185,7 @@ class Veil:
         self.visible = visible
 
     def quit(self):
+        self._ext_call("Hide")
         for win in self.windows:
             win.destroy()
         Gtk.main_quit()

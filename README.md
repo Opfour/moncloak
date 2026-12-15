@@ -1,24 +1,23 @@
 # screenveil-linux
 
-A privacy curtain for your Linux screen. One shortcut, and every monitor goes dark until you press it again. Nothing is closed, nothing is lost.
+A privacy curtain for your Linux screen. One shortcut, and every monitor melts into a blur until you press it again. Nothing is closed, nothing is lost.
 
 Inspired by [ScreenVeil](https://github.com/SalmaGz/ScreenVeil-Download) (Windows, closed source). This is a clean-room reimplementation for Linux: no code from the original, same idea.
 
 ## Status: minimal sketch
 
-The curtain is a **frosted-glass overlay** built from your desktop wallpaper: heavily blurred, darkened, and tinted. It is not a live blur of your windows, because on GNOME/Wayland an ordinary app cannot blur what is behind it (blurring is the compositor's job). The frost hides everything either way; it just looks like frosted glass instead of a black screen. `VEIL_LOOK=black` gives the plain black curtain back.
+On GNOME, a bundled Shell extension puts a **live blurred clone** of your real windows over the screen. That is the true blur. The extension is loaded at login time, so it activates after one logout and login; until then, and on desktops without the extension, the daemon falls back to a frosted-glass overlay built from your wallpaper (heavily blurred, darkened, tinted). `VEIL_LOOK=black` gives the plain black curtain.
 
 ## What it does today
 
 - One shortcut, **Ctrl+Alt+H**, raises the curtain over every monitor; the same shortcut lowers it. `install.sh` registers it as a GNOME custom shortcut pointing at `veilctl toggle`.
-- **Escape** or a mouse click also lifts the curtain.
-- Frosted look by default (`VEIL_LOOK=black` for the old black curtain).
+- **Escape** or a mouse click also lifts the curtain in the daemon's own window mode. With the Shell extension active, use the shortcut.
+- True live blur of your real windows when the bundled GNOME Shell extension is active. Without it, a frosted wallpaper look; `VEIL_LOOK=black` gives the plain black curtain.
 - `veilctl status / veil / unveil / toggle / quit` for scripting.
 - 100% offline. No network, no accounts, no telemetry, no special permissions.
 
 ## What it does not do (yet)
 
-- Live blur of the actual screen content. That needs the compositor; on GNOME it would take a small Shell extension (snapshot + blur) rather than this app. See Roadmap.
 - Disguise mode (show your wallpaper instead)
 - Covering only part of the screen
 - Auto-veil when you step away (idle detection)
@@ -47,6 +46,12 @@ For the plain black curtain instead of frost, add `Environment=VEIL_LOOK=black` 
 
 On KDE, add the shortcut in System Settings -> Shortcuts -> Custom Shortcuts with command `veilctl toggle` and binding Ctrl+Alt+H.
 
+### True blur on GNOME
+
+`install.sh` also installs the bundled Shell extension `gnome-extension/screenveil@local` and adds it to `org.gnome.shell enabled-extensions`. GNOME scans extension directories only at login, so the live blur starts working after one logout and login. Until then the daemon falls back to the frosted wallpaper.
+
+The extension exports `org.screenveil.Veil` over D-Bus; the daemon calls `Show`/`Hide` there when it is present. If the extension is disabled or absent, the daemon shows its own frost windows.
+
 For a one-off run without installing:
 
 ```sh
@@ -64,7 +69,7 @@ The current tests cover `veilctl`'s protocol behavior without needing a display.
 
 ## Roadmap
 
-1. Live blur of actual screen content: a small GNOME Shell extension that snapshots and blurs the real screen; KWin window rules on KDE; picom blur tags on X11.
+1. Compositor blur elsewhere: KWin window rules on KDE, picom blur tags on X11.
 2. Disguise mode (render your own wallpaper image behind the curtain).
 3. Partial covers (pin a box over one app, remove only by shortcut).
 4. Auto-veil on idle via logind `IdleHint` / D-Bus.

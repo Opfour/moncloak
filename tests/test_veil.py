@@ -53,3 +53,44 @@ def test_curtain_pixbuf_neutral(monkeypatch):
     pb = veil.curtain_pixbuf(160, 90)
     assert pb is not None
     assert (pb.get_width(), pb.get_height()) == (160, 90)
+
+
+def test_bg_settings_missing_schema_returns_none(monkeypatch):
+    monkeypatch.setattr(veil, "BG_SCHEMA", "org.nonexistent.screenveil")
+    assert veil._bg_settings() is None
+    assert veil._wallpaper_candidates() == []
+    assert veil.frost_pixbuf(64, 36) is None
+
+
+def test_already_running(tmp_path):
+    import socket
+
+    path = str(tmp_path / "v.sock")
+    assert veil._already_running(path) is False
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(path)
+    srv.listen(1)
+    try:
+        assert veil._already_running(path) is True
+    finally:
+        srv.close()
+    assert veil._already_running(path) is False
+
+
+def test_handle_times_out_on_silent_client():
+    import socket
+    import time
+
+    a, b = socket.socketpair()
+    start = time.monotonic()
+    veil.handle(a, None)
+    assert time.monotonic() - start < 3
+    b.close()
+
+
+def test_manual_set_visible_clears_auto_flag():
+    v = veil.Veil()
+    v.windows = [type("W", (), dict(hide=lambda self: None))()]
+    v._auto_veiled = True
+    v.set_visible(False)
+    assert v._auto_veiled is False

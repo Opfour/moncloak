@@ -20,16 +20,19 @@ cat > "$unit_dir/veil.service" <<EOF
 [Unit]
 Description=ScreenVeil veil daemon
 After=graphical-session.target
+PartOf=graphical-session.target
 
 [Service]
-ExecStart=$python $here/veil.py
+ExecStart="$python" "$here/veil.py"
 Restart=on-failure
+RestartSec=2
 
 [Install]
-WantedBy=default.target
+WantedBy=graphical-session.target
 EOF
 systemctl --user daemon-reload
-systemctl --user enable --now veil.service
+systemctl --user enable veil.service
+systemctl --user restart veil.service
 
 # 2. GNOME custom shortcut. The binding schema type is a string, not an array.
 if command -v gsettings >/dev/null 2>&1 \
@@ -39,7 +42,7 @@ if command -v gsettings >/dev/null 2>&1 \
   schema="${media}.custom-keybinding:${item}"
 
   gsettings set "$schema" name "ScreenVeil toggle"
-  gsettings set "$schema" command "$here/veilctl toggle"
+  gsettings set "$schema" command "\"'$here/veilctl' toggle\""
   gsettings set "$schema" binding "<Alt><Ctrl>h"
 
   python3 - "$media" "$item" <<'PY'

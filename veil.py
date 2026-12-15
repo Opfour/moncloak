@@ -54,11 +54,25 @@ def _env_int(name, default=0):
 IDLE_SECONDS = _env_int("VEIL_IDLE_SECONDS", 0)
 
 
+BG_SCHEMA = "org.gnome.desktop.background"
+
+
+def _bg_settings():
+    """GNOME background settings, or None where the schema is not installed
+    (Gio.Settings.new aborts the whole process on a missing schema)."""
+    src = Gio.SettingsSchemaSource.get_default()
+    if src is None or src.lookup(BG_SCHEMA, True) is None:
+        return None
+    return Gio.Settings.new(BG_SCHEMA)
+
+
 def _wallpaper_candidates():
     """Existing wallpaper files from GNOME settings, dark and light."""
     paths = []
     try:
-        settings = Gio.Settings.new("org.gnome.desktop.background")
+        settings = _bg_settings()
+        if settings is None:
+            return paths
         for key in ("picture-uri-dark", "picture-uri"):
             uri = settings.get_string(key)
             if uri:
@@ -180,12 +194,40 @@ class Veil:
         self._bg = None
         self._auto_veiled = False
         self._idle_proxy = None
+        self._rebuild_id = None
+        self._watched = []
 
     def build(self):
         display = Gdk.Display.get_default()
         if display is None:
-            print("veil: no display yet; controller-only mode", file=sys.stderr)
-            return
+            print("veil: no display", file=sys.stderr)
+            return False
+        self._create_windows(display)
+        display.connect("monitor-added", self._on_monitors_changed)
+        display.connect("monitor-removed", self._on_monitors_changed)
+        if LOOK == "frost":
+            self._watch_wallpaper()
+        if IDLE_SECONDS > 0:
+            self._start_idle_monitor()
+        return True
+
+    def _on_monitors_changed(self, *_args):
+        if self._rebuild_id is None:
+            self._rebuild_id = GLib.timeout_add(300, self._rebuild)
+
+    def _rebuild(self):
+        self._rebuild_id = None
+        was_visible, auto = self.visible, self._auto_veiled
+        for win in self.windows:
+            win.destroy()
+        self.windows = []
+        self.visible = False
+        self._create_windows(Gdk.Display.get_default())
+        if was_visible:
+            self.set_visible(True, auto=auto)
+        return False
+
+    def _create_windows(self, display):
         screen = display.get_default_screen()
         self.monitors = []
         for i in range(display.get_n_monitors()):  # Wayland-safe (X11 has get_monitors())
@@ -206,10 +248,11 @@ class Veil:
             win.fullscreen_on_monitor(screen, i)
             win._veil_frost = curtain_pixbuf(mw, mh) if LOOK != "black" else None
             self.windows.append(win)
-        if LOOK == "frost":
-            self._watch_wallpaper()
-        if IDLE_SECONDS > 0:
-            self._start_idle_monitor()
+        for i in range(display.get_n_monitors()):
+            mon = display.get_monitor(i)
+            if mon not in self._watched:
+                self._watched.append(mon)
+                mon.connect("notify::geometry", self._on_monitors_changed)
 
     def _start_idle_monitor(self):
         try:
@@ -244,17 +287,14 @@ class Veil:
             return False
         idle_s = idle_ms / 1000.0
         if idle_s >= IDLE_SECONDS and not self.visible:
-            self._auto_veiled = True
-            self.set_visible(True)
+            self.set_visible(True, auto=True)
         elif idle_s < IDLE_SECONDS and self._auto_veiled:
-            self._auto_veiled = False
             self.set_visible(False)
         return True
 
     def _watch_wallpaper(self):
-        try:
-            settings = Gio.Settings.new("org.gnome.desktop.background")
-        except GLib.Error:
+        settings = _bg_settings()
+        if settings is None:
             return
         self._bg = settings
         settings.connect("changed::picture-uri", self._on_wallpaper_changed)
@@ -271,7 +311,8 @@ class Veil:
             win.queue_draw()
         print("veil: wallpaper changed; frost refreshed", file=sys.stderr)
 
-    def set_visible(self, visible):
+    def set_visible(self, visible, auto=False):
+        self._auto_veiled = auto and visible
         if not self.windows:
             print("veil: no display; cannot show", file=sys.stderr)
             return
@@ -348,15 +389,32 @@ def handle(conn, veil):
             if uid is not None and uid != os.getuid():
                 conn.sendall(b"denied\n")
                 return
+            conn.settimeout(1.0)
             command = conn.recv(64).decode(errors="replace").strip().lower()
             conn.sendall(dispatch(command, veil).encode() + b"\n")
     except OSError:
         pass
 
 
+def _already_running(path):
+    probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    probe.settimeout(1.0)
+    try:
+        probe.connect(path)
+        return True
+    except OSError:
+        return False
+    finally:
+        probe.close()
+
+
 def main():
+    if _already_running(SOCK_PATH):
+        print("veil: already running (%s)" % SOCK_PATH, file=sys.stderr)
+        return
     veil = Veil()
-    veil.build()
+    if not veil.build():
+        sys.exit(1)
     veil.set_visible(False)
 
     sock_dir = os.path.dirname(SOCK_PATH)

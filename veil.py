@@ -123,9 +123,7 @@ class Veil:
     def __init__(self):
         self.visible = False
         self.windows = []
-        self.frost = None
-        self.width = 0
-        self.height = 0
+        self.monitors = []
         self._bg = None
 
     def build(self):
@@ -134,15 +132,11 @@ class Veil:
             print("veil: no display yet; controller-only mode", file=sys.stderr)
             return
         screen = display.get_default_screen()
-        width = height = 0
+        self.monitors = []
         for i in range(display.get_n_monitors()):  # Wayland-safe (X11 has get_monitors())
             geo = display.get_monitor(i).get_geometry()
-            width = max(width, geo.width)
-            height = max(height, geo.height)
-        self.width, self.height = width, height
-        if LOOK != "black":
-            self.frost = frost_pixbuf(width, height)
-        for i in range(display.get_n_monitors()):
+            self.monitors.append((geo.width, geo.height))
+        for i, (mw, mh) in enumerate(self.monitors):
             win = Gtk.Window()
             win.set_title("ScreenVeil")
             win.set_decorated(False)
@@ -155,6 +149,7 @@ class Veil:
             win.connect("button-press-event", lambda *_: self.set_visible(False))
             win.connect("delete-event", lambda *_: self.quit())
             win.fullscreen_on_monitor(screen, i)
+            win._veil_frost = frost_pixbuf(mw, mh) if LOOK != "black" else None
             self.windows.append(win)
         if LOOK != "black":
             self._watch_wallpaper()
@@ -172,10 +167,10 @@ class Veil:
         self.refresh_frost()
 
     def refresh_frost(self):
-        if LOOK == "black" or not self.windows or not self.width:
+        if LOOK == "black" or not self.windows:
             return
-        self.frost = frost_pixbuf(self.width, self.height)
-        for win in self.windows:
+        for win, (mw, mh) in zip(self.windows, self.monitors):
+            win._veil_frost = frost_pixbuf(mw, mh)
             win.queue_draw()
         print("veil: wallpaper changed; frost refreshed", file=sys.stderr)
 
@@ -198,12 +193,13 @@ class Veil:
         Gtk.main_quit()
 
     def _on_draw(self, win, cr):
-        if self.frost is not None:
+        frost = getattr(win, "_veil_frost", None)
+        if frost is not None:
             w = max(1, win.get_allocated_width())
             h = max(1, win.get_allocated_height())
             cr.save()
-            cr.scale(w / self.frost.get_width(), h / self.frost.get_height())
-            Gdk.cairo_set_source_pixbuf(cr, self.frost, 0.0, 0.0)
+            cr.scale(w / frost.get_width(), h / frost.get_height())
+            Gdk.cairo_set_source_pixbuf(cr, frost, 0.0, 0.0)
             cr.paint()
             cr.restore()
             cr.set_source_rgba(*TINT)

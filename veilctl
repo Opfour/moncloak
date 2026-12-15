@@ -7,11 +7,14 @@ Usage: veilctl [toggle|veil|unveil|status|quit]   (default: toggle)
 import os
 import socket
 import sys
-import tempfile
 
 SOCK_PATH = os.environ.get(
     "VEIL_SOCK",
-    os.path.join(tempfile.gettempdir(), "screenveil-%d.sock" % os.getuid()),
+    os.path.join(
+        os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")),
+        "screenveil",
+        "veil.sock",
+    ),
 )
 
 

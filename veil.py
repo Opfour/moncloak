@@ -13,7 +13,6 @@ import os
 import signal
 import socket
 import sys
-import tempfile
 
 import gi
 
@@ -23,7 +22,11 @@ from gi.repository import Gdk, GLib, Gtk
 
 SOCK_PATH = os.environ.get(
     "VEIL_SOCK",
-    os.path.join(tempfile.gettempdir(), "screenveil-%d.sock" % os.getuid()),
+    os.path.join(
+        os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")),
+        "screenveil",
+        "veil.sock",
+    ),
 )
 
 
@@ -36,7 +39,8 @@ class Veil:
 
     def build(self):
         display = Gdk.Display.get_default()
-        for monitor in display.get_monitors():
+        screen = display.get_default_screen()
+        for i in range(display.get_n_monitors()):  # Wayland-safe (X11 has get_monitors())
             win = Gtk.Window()
             win.set_title("ScreenVeil")
             win.set_decorated(False)
@@ -48,7 +52,7 @@ class Veil:
             win.connect("key-press-event", self._on_key)
             win.connect("button-press-event", lambda *_: self.set_visible(False))
             win.connect("delete-event", lambda *_: self.quit())
-            win.fullscreen_on_monitor(monitor)
+            win.fullscreen_on_monitor(screen, i)
             self.windows.append(win)
 
     def set_visible(self, visible):
@@ -108,12 +112,13 @@ def main():
     veil.build()
     veil.set_visible(False)
 
+    os.makedirs(os.path.dirname(SOCK_PATH), exist_ok=True)
     if os.path.exists(SOCK_PATH):
         os.unlink(SOCK_PATH)
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(SOCK_PATH)
     server.listen(8)
-    server.set_blocking(False)
+    server.setblocking(False)
 
     def on_readable(_src, _cond):
         try:

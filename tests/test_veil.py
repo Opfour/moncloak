@@ -108,6 +108,7 @@ def test_rebuild_shows_new_windows_before_destroying_old(monkeypatch):
             ),
         )()
 
+    monkeypatch.setattr(veil, "lockdown_apply", lambda *a: None)
     v = veil.Veil()
     v.visible = True
     v.windows = [stub("old")]
@@ -119,6 +120,117 @@ def test_rebuild_shows_new_windows_before_destroying_old(monkeypatch):
     assert log == ["show new", "destroy old"]
     assert v.visible is True
     assert len(v.windows) == 1
+
+
+class FakeSettings:
+    def __init__(self, vals):
+        self.vals = vals
+
+    def get_value(self, key):
+        return self.vals[key]
+
+    def set_value(self, key, value):
+        self.vals[key] = value
+
+
+def _fake_get(store):
+    def get(schema, key):
+        return store.get((schema, key))
+
+    return get
+
+
+def _fake_store():
+    from gi.repository import GLib
+
+    v = GLib.Variant.parse
+    return {
+        ("org.gnome.desktop.notifications", "show-banners"): FakeSettings(
+            {"show-banners": v(None, "true")}
+        ),
+        ("org.gnome.mutter", "overlay-key"): FakeSettings(
+            {"overlay-key": v(None, "'Super_L'")}
+        ),
+        ("org.gnome.shell.keybindings", "toggle-overview"): FakeSettings(
+            {"toggle-overview": v(None, "['<Super>s']")}
+        ),
+        ("org.gnome.desktop.wm.keybindings", "switch-applications"): FakeSettings(
+            {"switch-applications": v(None, "['<Alt>Tab']")}
+        ),
+        ("org.gnome.desktop.wm.keybindings", "switch-windows"): FakeSettings(
+            {"switch-windows": v(None, "['<Super>Tab']")}
+        ),
+        ("org.gnome.desktop.interface", "enable-hot-corners"): FakeSettings(
+            {"enable-hot-corners": v(None, "true")}
+        ),
+    }
+
+
+def test_lockdown_apply_then_restore(tmp_path):
+    store = _fake_store()
+    state = str(tmp_path / "lockdown.json")
+    veil.lockdown_apply(state, _fake_get(store))
+    banners = store[("org.gnome.desktop.notifications", "show-banners")]
+    assert banners.vals["show-banners"].print_(True) == "false"
+    overlay = store[("org.gnome.mutter", "overlay-key")]
+    assert overlay.vals["overlay-key"].print_(True) == "''"
+    switcher = store[("org.gnome.desktop.wm.keybindings", "switch-applications")]
+    assert switcher.vals["switch-applications"].get_strv() == []
+    veil.lockdown_restore(state, _fake_get(store))
+    assert banners.vals["show-banners"].print_(True) == "true"
+    assert overlay.vals["overlay-key"].print_(True) == "'Super_L'"
+    assert switcher.vals["switch-applications"].get_strv() == ["<Alt>Tab"]
+    import os
+
+    assert not os.path.exists(state)
+
+
+def test_lockdown_apply_twice_keeps_original(tmp_path):
+    store = _fake_store()
+    state = str(tmp_path / "lockdown.json")
+    veil.lockdown_apply(state, _fake_get(store))
+    veil.lockdown_apply(state, _fake_get(store))
+    veil.lockdown_restore(state, _fake_get(store))
+    banners = store[("org.gnome.desktop.notifications", "show-banners")]
+    assert banners.vals["show-banners"].print_(True) == "true"
+
+
+def test_lockdown_restore_without_state_is_noop(tmp_path):
+    store = _fake_store()
+    veil.lockdown_restore(str(tmp_path / "none.json"), _fake_get(store))
+    banners = store[("org.gnome.desktop.notifications", "show-banners")]
+    assert banners.vals["show-banners"].print_(True) == "true"
+
+
+def test_lockdown_skips_missing_keys(tmp_path):
+    store = _fake_store()
+    del store[("org.gnome.mutter", "overlay-key")]
+    state = str(tmp_path / "lockdown.json")
+    veil.lockdown_apply(state, _fake_get(store))
+    veil.lockdown_restore(state, _fake_get(store))
+    banners = store[("org.gnome.desktop.notifications", "show-banners")]
+    assert banners.vals["show-banners"].print_(True) == "true"
+
+
+def test_set_visible_toggles_lockdown(monkeypatch):
+    calls = []
+    monkeypatch.setattr(veil, "lockdown_apply", lambda *a: calls.append("apply"))
+    monkeypatch.setattr(veil, "lockdown_restore", lambda *a: calls.append("restore"))
+    win = type(
+        "W",
+        (),
+        dict(
+            show_all=lambda s: None,
+            fullscreen=lambda s: None,
+            present=lambda s: None,
+            hide=lambda s: None,
+        ),
+    )()
+    v = veil.Veil()
+    v.windows = [win]
+    v.set_visible(True)
+    v.set_visible(False)
+    assert calls == ["apply", "restore"]
 
 
 def test_handle_times_out_on_silent_client():

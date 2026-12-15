@@ -13,6 +13,7 @@ Run with a Python that has PyGObject, e.g. /usr/bin/python3 on Ubuntu.
 AGPL-3.0. See LICENSE.
 """
 
+import json
 import os
 import signal
 import socket
@@ -57,13 +58,73 @@ IDLE_SECONDS = _env_int("VEIL_IDLE_SECONDS", 0)
 BG_SCHEMA = "org.gnome.desktop.background"
 
 
-def _bg_settings():
-    """GNOME background settings, or None where the schema is not installed
-    (Gio.Settings.new aborts the whole process on a missing schema)."""
+def _settings(schema, key=None):
+    """Gio.Settings for schema, or None where the schema (or key) is not
+    installed (Gio.Settings.new aborts the whole process on a missing schema)."""
     src = Gio.SettingsSchemaSource.get_default()
-    if src is None or src.lookup(BG_SCHEMA, True) is None:
+    found = src.lookup(schema, True) if src else None
+    if found is None or (key is not None and not found.has_key(key)):
         return None
-    return Gio.Settings.new(BG_SCHEMA)
+    return Gio.Settings.new(schema)
+
+
+def _bg_settings():
+    return _settings(BG_SCHEMA)
+
+
+# While veiled, switch off what would leak screen content past the curtain:
+# notification banners, and the overview / window switcher keys (GNOME only).
+# Values are GVariant text. Originals are saved to STATE_PATH and restored on
+# unveil, quit, and the next start (covers a crash while veiled).
+LOCKDOWN = (
+    ("org.gnome.desktop.notifications", "show-banners", "false"),
+    ("org.gnome.mutter", "overlay-key", "''"),
+    ("org.gnome.shell.keybindings", "toggle-overview", "@as []"),
+    ("org.gnome.desktop.wm.keybindings", "switch-applications", "@as []"),
+    ("org.gnome.desktop.wm.keybindings", "switch-windows", "@as []"),
+    ("org.gnome.desktop.interface", "enable-hot-corners", "false"),
+)
+STATE_PATH = os.path.join(os.path.dirname(SOCK_PATH), "lockdown.json")
+LOCKDOWN_ON = _env_int("VEIL_LOCKDOWN", 1)
+
+
+def lockdown_apply(path, get=_settings):
+    if not LOCKDOWN_ON or os.path.exists(path):
+        return
+    saved, targets = {}, []
+    for schema, key, off in LOCKDOWN:
+        s = get(schema, key)
+        if s is not None:
+            saved[schema + " " + key] = s.get_value(key).print_(True)
+            targets.append((s, key, off))
+    if not targets:
+        return
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(saved, f)
+    for s, key, off in targets:
+        s.set_value(key, GLib.Variant.parse(None, off))
+    Gio.Settings.sync()
+
+
+def lockdown_restore(path, get=_settings):
+    try:
+        with open(path) as f:
+            saved = json.load(f)
+    except OSError:
+        return
+    except ValueError:
+        saved = {}
+    for name, text in saved.items():
+        schema, key = name.split(" ")
+        s = get(schema, key)
+        if s is not None:
+            s.set_value(key, GLib.Variant.parse(None, text))
+    Gio.Settings.sync()
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
 
 
 def _wallpaper_candidates():
@@ -318,6 +379,10 @@ class Veil:
         if not self.windows:
             print("veil: no display; cannot show", file=sys.stderr)
             return
+        if visible:
+            lockdown_apply(STATE_PATH)
+        else:
+            lockdown_restore(STATE_PATH)
         for win in self.windows:
             if visible:
                 win.show_all()
@@ -328,6 +393,7 @@ class Veil:
         self.visible = visible
 
     def quit(self):
+        lockdown_restore(STATE_PATH)
         for win in self.windows:
             win.destroy()
         Gtk.main_quit()
@@ -417,6 +483,7 @@ def main():
     if _already_running(SOCK_PATH):
         print("veil: already running (%s)" % SOCK_PATH, file=sys.stderr)
         return
+    lockdown_restore(STATE_PATH)  # left over if a previous run died while veiled
     veil = Veil()
     if not veil.build():
         sys.exit(1)

@@ -72,7 +72,7 @@ For a one-off run without installing:
 pytest tests/
 ```
 
-The current tests cover `veilctl`'s protocol behavior without needing a display. The daemon itself is verified by hand on a live session.
+The tests cover `veilctl`'s protocol behavior and the helper logic (socket path, idle env parsing, neutral frost) without needing a display. The daemon itself is verified by hand on a live session.
 
 ## Roadmap
 

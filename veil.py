@@ -60,6 +60,16 @@ def _wallpaper_candidates():
     return paths
 
 
+def _pixbuf_from_rgb(data, width, height):
+    try:
+        return GdkPixbuf.Pixbuf.new_from_bytes(
+            GLib.Bytes.new(data), GdkPixbuf.Colorspace.RGB, False, 8,
+            width, height, width * 3,
+        )
+    except GLib.Error:
+        return None
+
+
 def frost_pixbuf(width, height):
     """Blurred, darkened wallpaper scaled to cover width x height.
 
@@ -107,13 +117,46 @@ def frost_pixbuf(width, height):
         data = img.tobytes()
     except Exception:
         return None
+    return _pixbuf_from_rgb(data, width, height)
+
+
+def neutral_pixbuf(width, height):
+    """Opaque neutral frosted texture that never uses the wallpaper."""
     try:
-        return GdkPixbuf.Pixbuf.new_from_bytes(
-            GLib.Bytes.new(data), GdkPixbuf.Colorspace.RGB, False, 8,
-            width, height, width * 3,
-        )
-    except GLib.Error:
+        from PIL import Image, ImageEnhance, ImageFilter
+    except ImportError:
         return None
+    try:
+        sw = max(1, width // 8)
+        sh = max(1, height // 8)
+        top = (24, 28, 36)
+        bottom = (42, 48, 60)
+        grad = Image.new("RGB", (1, sh))
+        for y in range(sh):
+            t = y / max(1, sh - 1)
+            grad.putpixel(
+                (0, y),
+                tuple(int(top[c] + (bottom[c] - top[c]) * t) for c in range(3)),
+            )
+        img = grad.resize((sw, sh))
+        noise = Image.effect_noise((sw, sh), 24).convert("L")
+        noise = noise.filter(ImageFilter.GaussianBlur(radius=max(1, sw // 12)))
+        noise_rgb = Image.merge("RGB", (noise, noise, noise))
+        img = Image.blend(img, noise_rgb, 0.12)
+        img = img.resize((width, height), Image.LANCZOS)
+        grain = Image.effect_noise((width, height), 6).convert("RGB")
+        img = Image.blend(img, grain, 0.03)
+        img = ImageEnhance.Brightness(img).enhance(0.85)
+        data = img.tobytes()
+    except Exception:
+        return None
+    return _pixbuf_from_rgb(data, width, height)
+
+
+def curtain_pixbuf(width, height):
+    if LOOK == "neutral":
+        return neutral_pixbuf(width, height)
+    return frost_pixbuf(width, height)
 
 
 
@@ -149,9 +192,9 @@ class Veil:
             win.connect("button-press-event", lambda *_: self.set_visible(False))
             win.connect("delete-event", lambda *_: self.quit())
             win.fullscreen_on_monitor(screen, i)
-            win._veil_frost = frost_pixbuf(mw, mh) if LOOK != "black" else None
+            win._veil_frost = curtain_pixbuf(mw, mh) if LOOK != "black" else None
             self.windows.append(win)
-        if LOOK != "black":
+        if LOOK == "frost":
             self._watch_wallpaper()
 
     def _watch_wallpaper(self):
@@ -170,7 +213,7 @@ class Veil:
         if LOOK == "black" or not self.windows:
             return
         for win, (mw, mh) in zip(self.windows, self.monitors):
-            win._veil_frost = frost_pixbuf(mw, mh)
+            win._veil_frost = curtain_pixbuf(mw, mh)
             win.queue_draw()
         print("veil: wallpaper changed; frost refreshed", file=sys.stderr)
 

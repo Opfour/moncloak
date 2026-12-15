@@ -14,7 +14,7 @@ A live window-blur version was tried and removed: Mutter's ClutterBlurEffect is 
 
 - One shortcut, **Ctrl+Alt+H**, raises the curtain over every monitor; the same shortcut lowers it. `install.sh` registers it as a GNOME custom shortcut pointing at `veilctl toggle`.
 - **Escape** or a mouse click also lifts it.
-- Opaque frosted overlay generated from the dark or light wallpaper, whichever has more structure, with a separate frost per monitor so mixed resolutions are not stretched. It refreshes automatically when the GNOME wallpaper changes. `VEIL_LOOK=black` gives the plain black curtain.
+- Opaque frosted overlay generated from the dark or light wallpaper, whichever has more structure, with a separate frost per monitor so mixed resolutions are not stretched. It refreshes automatically when the GNOME wallpaper changes. `VEIL_LOOK=black` gives the plain black curtain; `VEIL_LOOK=neutral` gives a generated gray frost that never uses your wallpaper.
 - `veilctl status / veil / unveil / toggle / quit` for scripting.
 - Control socket lives in `$XDG_RUNTIME_DIR/screenveil/veil.sock` with an owner-only directory and socket, and the daemon rejects connections from other users.
 - 100% offline. No network, no accounts, no telemetry, no special permissions.
@@ -46,7 +46,7 @@ This installs and starts the `veil.service` systemd user unit (so the daemon sur
 
 Toggle manually with `./veilctl toggle` and check state with `./veilctl status`.
 
-For the plain black curtain instead of frost, add `Environment=VEIL_LOOK=black` to the `[Service]` section of `~/.config/systemd/user/veil.service`, then `systemctl --user daemon-reload && systemctl --user restart veil`.
+Looks: `frost` (default, blurred wallpaper), `black`, or `neutral` (generated gray frost, no wallpaper). Set it with `Environment=VEIL_LOOK=neutral` in the `[Service]` section of `~/.config/systemd/user/veil.service`, then `systemctl --user daemon-reload && systemctl --user restart veil`.
 
 On KDE, add the shortcut in System Settings -> Shortcuts -> Custom Shortcuts with command `veilctl toggle` and binding Ctrl+Alt+H.
 

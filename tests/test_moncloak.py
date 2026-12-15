@@ -9,25 +9,25 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import veil
+import moncloak as veil
 
 
 def test_sock_path_prefers_runtime_dir(monkeypatch):
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1234")
-    monkeypatch.delenv("VEIL_SOCK", raising=False)
-    assert veil._sock_path() == "/run/user/1234/screenveil/veil.sock"
+    monkeypatch.delenv("MONCLOAK_SOCK", raising=False)
+    assert veil._sock_path() == "/run/user/1234/moncloak/moncloak.sock"
 
 
 def test_sock_path_falls_back_to_cache(monkeypatch):
     monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
-    monkeypatch.delenv("VEIL_SOCK", raising=False)
+    monkeypatch.delenv("MONCLOAK_SOCK", raising=False)
     monkeypatch.setenv("XDG_CACHE_HOME", "/tmp/xdg-cache")
-    assert veil._sock_path() == "/tmp/xdg-cache/screenveil/veil.sock"
+    assert veil._sock_path() == "/tmp/xdg-cache/moncloak/moncloak.sock"
 
 
 def test_sock_path_override(monkeypatch):
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1234")
-    monkeypatch.setenv("VEIL_SOCK", "/tmp/custom.sock")
+    monkeypatch.setenv("MONCLOAK_SOCK", "/tmp/custom.sock")
     assert veil._sock_path() == "/tmp/custom.sock"
 
 
@@ -56,7 +56,7 @@ def test_curtain_pixbuf_neutral(monkeypatch):
 
 
 def test_bg_settings_missing_schema_returns_none(monkeypatch):
-    monkeypatch.setattr(veil, "BG_SCHEMA", "org.nonexistent.screenveil")
+    monkeypatch.setattr(veil, "BG_SCHEMA", "org.nonexistent.moncloak")
     assert veil._bg_settings() is None
     assert veil._wallpaper_candidates() == []
     assert veil.frost_pixbuf(64, 36) is None
@@ -268,6 +268,75 @@ def test_install_rejects_unsafe_path(tmp_path, bad):
     assert proc.returncode == 1
     assert "install path" in proc.stderr
     assert not (tmp_path / ".config").exists()
+
+
+def test_state_path_is_persistent_not_runtime(monkeypatch):
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1234")
+    monkeypatch.setenv("XDG_STATE_HOME", "/tmp/st")
+    assert veil._state_path() == "/tmp/st/moncloak/lockdown.json"
+    monkeypatch.delenv("XDG_STATE_HOME")
+    monkeypatch.setenv("HOME", "/home/x")
+    assert veil._state_path() == "/home/x/.local/state/moncloak/lockdown.json"
+
+
+def _win():
+    return type(
+        "W",
+        (),
+        dict(
+            show_all=lambda s: None,
+            fullscreen=lambda s: None,
+            present=lambda s: None,
+            hide=lambda s: None,
+        ),
+    )()
+
+
+def test_max_seconds_failsafe_unveils(monkeypatch):
+    armed = {}
+    removed = []
+    monkeypatch.setattr(veil, "MAX_SECONDS", 7)
+    monkeypatch.setattr(veil, "lockdown_apply", lambda *a: None)
+    monkeypatch.setattr(veil, "lockdown_restore", lambda *a: None)
+    monkeypatch.setattr(
+        veil.GLib,
+        "timeout_add_seconds",
+        lambda secs, cb: armed.update(secs=secs, cb=cb) or 42,
+    )
+    monkeypatch.setattr(veil.GLib, "source_remove", lambda i: removed.append(i))
+    v = veil.Veil()
+    v.windows = [_win()]
+    v.set_visible(True)
+    assert armed["secs"] == 7
+    v.set_visible(False)
+    assert removed == [42]
+    v.set_visible(True)
+    armed["cb"]()
+    assert v.visible is False
+
+
+def test_failsafe_off_by_default(monkeypatch):
+    armed = []
+    monkeypatch.setattr(veil, "MAX_SECONDS", 0)
+    monkeypatch.setattr(veil, "lockdown_apply", lambda *a: None)
+    monkeypatch.setattr(veil.GLib, "timeout_add_seconds", lambda *a: armed.append(a))
+    v = veil.Veil()
+    v.windows = [_win()]
+    v.set_visible(True)
+    assert armed == []
+
+
+def test_main_version_prints_and_exits(capsys):
+    veil.main(["--version"])
+    assert veil.__version__ in capsys.readouterr().out
+
+
+def test_main_restore_only_restores(monkeypatch):
+    calls = []
+    monkeypatch.setattr(veil, "lockdown_restore", lambda p: calls.append(p))
+    monkeypatch.setattr(veil, "_already_running", lambda p: calls.append("probe"))
+    veil.main(["--restore"])
+    assert calls == [veil.STATE_PATH]
 
 
 def test_handle_times_out_on_silent_client():

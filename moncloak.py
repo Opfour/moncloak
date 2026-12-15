@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""ScreenVeil minimal veil daemon (Linux).
+"""moncloak: a privacy curtain for every monitor (Linux).
 
-One borderless window per monitor. `veilctl toggle` (or a desktop shortcut
+One borderless window per monitor. `moncloakctl toggle` (or a desktop shortcut
 bound to it) raises or lowers the curtain. Escape also lifts it; a click does
 not, so a bumped touchpad cannot drop the veil.
 
 Look: a frosted-glass overlay built from your desktop wallpaper (blurred and
-tinted), or a plain black curtain with VEIL_LOOK=black. This is not a live
+tinted), or a plain black curtain with MONCLOAK_LOOK=black. This is not a live
 blur of the screen: on GNOME/Wayland an ordinary app cannot blur what is
 behind it, so the frost is generated from the wallpaper instead.
 
@@ -23,6 +23,8 @@ import sys
 
 import gi
 
+__version__ = "1.0.0rc1"
+
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
@@ -32,18 +34,18 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 def _sock_path():
     runtime = os.environ.get("XDG_RUNTIME_DIR")
     if runtime:
-        base = os.path.join(runtime, "screenveil")
+        base = os.path.join(runtime, "moncloak")
     else:
         base = os.path.join(
             os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")),
-            "screenveil",
+            "moncloak",
         )
-    return os.environ.get("VEIL_SOCK", os.path.join(base, "veil.sock"))
+    return os.environ.get("MONCLOAK_SOCK", os.path.join(base, "moncloak.sock"))
 
 
 SOCK_PATH = _sock_path()
 
-LOOK = os.environ.get("VEIL_LOOK", "frost").lower()
+LOOK = os.environ.get("MONCLOAK_LOOK", "frost").lower()
 TINT = (0.06, 0.07, 0.10, 0.45)
 
 
@@ -54,7 +56,7 @@ def _env_int(name, default=0):
         return default
 
 
-IDLE_SECONDS = _env_int("VEIL_IDLE_SECONDS", 0)
+IDLE_SECONDS = _env_int("MONCLOAK_IDLE_SECONDS", 0)
 
 
 BG_SCHEMA = "org.gnome.desktop.background"
@@ -86,8 +88,20 @@ LOCKDOWN = (
     ("org.gnome.desktop.wm.keybindings", "switch-windows", "@as []"),
     ("org.gnome.desktop.interface", "enable-hot-corners", "false"),
 )
-STATE_PATH = os.path.join(os.path.dirname(SOCK_PATH), "lockdown.json")
-LOCKDOWN_ON = _env_int("VEIL_LOCKDOWN", 1)
+
+
+def _state_path():
+    """Persistent (not tmpfs): dconf keeps the disabled values across a reboot,
+    so the saved originals must survive one too."""
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(
+        os.path.expanduser("~"), ".local", "state"
+    )
+    return os.path.join(base, "moncloak", "lockdown.json")
+
+
+STATE_PATH = _state_path()
+LOCKDOWN_ON = _env_int("MONCLOAK_LOCKDOWN", 1)
+MAX_SECONDS = _env_int("MONCLOAK_MAX_SECONDS", 0)
 
 
 def lockdown_apply(path, get=_settings):
@@ -262,12 +276,13 @@ class Veil:
         self._auto_veiled = False
         self._idle_proxy = None
         self._rebuild_id = None
+        self._failsafe_id = None
         self._watched = []
 
     def build(self):
         display = Gdk.Display.get_default()
         if display is None:
-            print("veil: no display", file=sys.stderr)
+            print("moncloak:no display", file=sys.stderr)
             return False
         self._create_windows(display)
         display.connect("monitor-added", self._on_monitors_changed)
@@ -305,7 +320,7 @@ class Veil:
             self.monitors.append((geo.width, geo.height))
         for i, (mw, mh) in enumerate(self.monitors):
             win = Gtk.Window()
-            win.set_title("ScreenVeil")
+            win.set_title("moncloak")
             win.set_decorated(False)
             win.set_skip_taskbar_hint(True)
             win.set_skip_pager_hint(True)
@@ -337,10 +352,10 @@ class Veil:
             )
         except GLib.Error:
             self._idle_proxy = None
-            print("veil: IdleMonitor unavailable; auto-veil off", file=sys.stderr)
+            print("moncloak:IdleMonitor unavailable; auto-veil off", file=sys.stderr)
             return
         GLib.timeout_add_seconds(2, self._poll_idle)
-        print("veil: auto-veil after %d s idle" % IDLE_SECONDS, file=sys.stderr)
+        print("moncloak:auto-veil after %d s idle" % IDLE_SECONDS, file=sys.stderr)
 
     def _poll_idle(self):
         if self._idle_proxy is None:
@@ -352,7 +367,7 @@ class Veil:
             idle_ms = int(result.unpack()[0])
         except GLib.Error:
             self._idle_proxy = None
-            print("veil: IdleMonitor lost; auto-veil off", file=sys.stderr)
+            print("moncloak:IdleMonitor lost; auto-veil off", file=sys.stderr)
             return False
         idle_s = idle_ms / 1000.0
         if idle_s >= IDLE_SECONDS and not self.visible:
@@ -378,17 +393,24 @@ class Veil:
         for win, (mw, mh) in zip(self.windows, self.monitors):
             win._veil_frost = curtain_pixbuf(mw, mh)
             win.queue_draw()
-        print("veil: wallpaper changed; frost refreshed", file=sys.stderr)
+        print("moncloak:wallpaper changed; frost refreshed", file=sys.stderr)
 
     def set_visible(self, visible, auto=False):
         self._auto_veiled = auto and visible
         if not self.windows:
-            print("veil: no display; cannot show", file=sys.stderr)
+            print("moncloak:no display; cannot show", file=sys.stderr)
             return
         if visible:
             lockdown_apply(STATE_PATH)
+            if MAX_SECONDS > 0 and self._failsafe_id is None:
+                self._failsafe_id = GLib.timeout_add_seconds(
+                    MAX_SECONDS, self._failsafe
+                )
         else:
             lockdown_restore(STATE_PATH)
+            if self._failsafe_id is not None:
+                GLib.source_remove(self._failsafe_id)
+                self._failsafe_id = None
         for win in self.windows:
             if visible:
                 win.show_all()
@@ -397,6 +419,12 @@ class Veil:
             else:
                 win.hide()
         self.visible = visible
+
+    def _failsafe(self):
+        """MONCLOAK_MAX_SECONDS elapsed: lift the veil so you are never locked out."""
+        self._failsafe_id = None
+        self.set_visible(False)
+        return False
 
     def quit(self):
         lockdown_restore(STATE_PATH)
@@ -485,9 +513,16 @@ def _already_running(path):
         probe.close()
 
 
-def main():
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if "--version" in argv:
+        print("moncloak %s" % __version__)
+        return
+    if "--restore" in argv:
+        lockdown_restore(STATE_PATH)
+        return
     if _already_running(SOCK_PATH):
-        print("veil: already running (%s)" % SOCK_PATH, file=sys.stderr)
+        print("moncloak:already running (%s)" % SOCK_PATH, file=sys.stderr)
         return
     lockdown_restore(STATE_PATH)  # left over if a previous run died while veiled
     veil = Veil()
@@ -529,7 +564,7 @@ def main():
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
 
-    print("veil daemon ready: %s" % SOCK_PATH, file=sys.stderr)
+    print("moncloak daemon ready: %s" % SOCK_PATH, file=sys.stderr)
     try:
         Gtk.main()
     finally:

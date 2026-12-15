@@ -1,0 +1,24 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi gir1.2-gtk-3.0 python3-pil python3-pytest xvfb
+      - name: Lint and type tools
+        run: |
+          pipx install flake8
+          pipx install black
+          pipx install pyrefly
+      - run: black --check moncloak.py moncloakctl tests
+      - run: flake8 moncloak.py moncloakctl tests
+      - run: pyrefly check moncloak.py moncloakctl tests
+      - run: xvfb-run -a /usr/bin/python3 -m pytest -q tests

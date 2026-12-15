@@ -2,5 +2,5 @@
 max-line-length = 88
 extend-ignore = E203, W503
 per-file-ignores =
-    veil.py:E402
-    tests/test_veil.py:E402
+    moncloak.py:E402
+    tests/test_moncloak.py:E402

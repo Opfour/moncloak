@@ -126,6 +126,9 @@ class Veil:
 
     def build(self):
         display = Gdk.Display.get_default()
+        if display is None:
+            print("veil: no display yet; controller-only mode", file=sys.stderr)
+            return
         screen = display.get_default_screen()
         width = height = 0
         for i in range(display.get_n_monitors()):  # Wayland-safe (X11 has get_monitors())
@@ -189,6 +192,9 @@ class Veil:
     def set_visible(self, visible):
         if self._ext_call("Show" if visible else "Hide"):
             self.visible = visible
+            return
+        if not self.windows:
+            print("veil: no display and no Shell extension; cannot show", file=sys.stderr)
             return
         for win in self.windows:
             if visible:

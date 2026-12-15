@@ -37,6 +37,7 @@ export default class ScreenVeilBlur extends Extension {
         this._tint = null;
         this._blur = null;
         this._grab = null;
+        this._shownAt = 0;
 
         this._exported = Gio.DBusExportedObject.wrapJSObject(IFACE_XML, this);
         this._exported.export(Gio.DBus.session, OBJECT_PATH);
@@ -121,6 +122,7 @@ export default class ScreenVeilBlur extends Extension {
         this._tint.grab_key_focus();
 
         this._visible = true;
+        this._shownAt = Date.now();
         console.log('screenveil: veiled');
     }
 
@@ -138,7 +140,8 @@ export default class ScreenVeilBlur extends Extension {
         }
         if (symbol === Clutter.KEY_h
             && (state & Clutter.ModifierType.CONTROL_MASK)
-            && (state & Clutter.ModifierType.MOD1_MASK)) {
+            && (state & Clutter.ModifierType.MOD1_MASK)
+            && Date.now() - this._shownAt > 300) {
             this._hide();
             return Clutter.EVENT_STOP;
         }

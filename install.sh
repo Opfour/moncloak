@@ -18,6 +18,7 @@ mkdir -p "$unit_dir"
 cat > "$unit_dir/veil.service" <<EOF
 [Unit]
 Description=ScreenVeil veil daemon
+After=graphical-session.target
 
 [Service]
 ExecStart=$python $here/veil.py

@@ -8,6 +8,13 @@ python="${PYTHON:-/usr/bin/python3}"
 if [ ! -x "$python" ]; then
   python="$(command -v python3)"
 fi
+# These break the systemd unit (% and $ expand inside quotes) or the shortcut.
+case "$here$python" in
+  *[\'\"\\%\$]*)
+    echo "error: install path must not contain ' \" \\ % or \$: $here $python" >&2
+    exit 1
+    ;;
+esac
 if ! "$python" -c "import gi" >/dev/null 2>&1; then
   echo "error: $python lacks PyGObject (install python3-gi or set PYTHON=)" >&2
   exit 1

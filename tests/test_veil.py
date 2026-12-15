@@ -252,6 +252,24 @@ def test_click_does_not_dismiss_veil(monkeypatch):
             win.destroy()
 
 
+@pytest.mark.parametrize("bad", ["a'b", 'a"b', "a%b", "a$b", "a\\b"])
+def test_install_rejects_unsafe_path(tmp_path, bad):
+    import os
+    import shutil
+    import subprocess
+
+    d = tmp_path / bad
+    d.mkdir()
+    shutil.copy(ROOT / "install.sh", d / "install.sh")
+    env = dict(os.environ, HOME=str(tmp_path))
+    proc = subprocess.run(
+        ["bash", str(d / "install.sh")], env=env, capture_output=True, text=True
+    )
+    assert proc.returncode == 1
+    assert "install path" in proc.stderr
+    assert not (tmp_path / ".config").exists()
+
+
 def test_handle_times_out_on_silent_client():
     import socket
     import time

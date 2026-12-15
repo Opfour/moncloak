@@ -41,8 +41,9 @@ A live window-blur version was tried and removed: Mutter's ClutterBlurEffect is 
 
 ## Tested on
 
-- Ubuntu, GNOME Shell 50, Wayland, Python 3.12, single monitor: everything in this README.
-- Not yet tested: X11 sessions, KDE, sway/Hyprland and other wlroots compositors, and multi-monitor setups. Treat those as best-effort.
+- Ubuntu, GNOME Shell 50, Wayland, Python 3.12, single monitor: everything in this README, including Escape lifting the veil.
+- Code quality at 1.0.0: 31 tests pass locally and in CI, and black, flake8 and pyrefly are clean.
+- **Not tested:** multi-monitor setups, X11 sessions, KDE (also sway/Hyprland and other wlroots compositors). Treat those as best-effort.
 
 ## Environment variables
 

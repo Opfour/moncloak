@@ -23,7 +23,7 @@ import sys
 
 import gi
 
-__version__ = "1.0.0rc1"
+__version__ = "1.0.0"
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")

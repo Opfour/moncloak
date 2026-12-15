@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.0.0rc1
+## 1.0.0
 
-First release candidate. Renamed from screenveil-linux to moncloak.
+First release. Renamed from screenveil-linux to moncloak.
 
 - Renamed: `moncloak.py`, `moncloakctl`, `moncloak.service`, `MONCLOAK_*`
   environment variables, `$XDG_RUNTIME_DIR/moncloak/moncloak.sock`.
@@ -22,4 +22,5 @@ First release candidate. Renamed from screenveil-linux to moncloak.
   `uninstall.sh` added.
 - flake8, black and pyrefly clean; CI workflow added.
 
-Not yet verified: multi-monitor hardware, X11, KDE, wlroots compositors.
+Not tested: multi-monitor hardware, X11, KDE, wlroots compositors.
+Tested: Ubuntu, GNOME Shell 50, Wayland, single monitor.

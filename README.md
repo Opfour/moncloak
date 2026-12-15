@@ -87,7 +87,7 @@ The tests cover `veilctl`'s protocol behavior and the helper logic (socket path,
 
 - Wayland decides where windows go, so covering every monitor from every monitor is best-effort; on X11 it is exact.
 - While veiled, your screensaver/lock still works normally. The veil is not a lock; use Super+L to actually lock.
-- The leak guard is partial. Tested on GNOME 50 / Wayland: with it off, notification banners drew above the veil and the Super overview showed live window thumbnails. It cannot stop touchpad overview gestures or the Activities/dock buttons, and it only works on GNOME. Do not rely on the veil against someone with physical access; lock the screen (Super+L).
+- The leak guard is partial. Tested on GNOME 50 / Wayland: with it off, notification banners drew above the veil and the Super overview showed live window thumbnails. Normal notifications are suppressed, but critical-urgency ones (`notify-send -u critical`) still draw a banner over the veil. It cannot stop touchpad overview gestures or the Activities/dock buttons, and it only works on GNOME. Do not rely on the veil against someone with physical access; lock the screen (Super+L).
 - The frost is wallpaper-based, not a blur of your open windows. That is deliberate: it is the only way to guarantee privacy without compositor support.
 
 ## License

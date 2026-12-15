@@ -124,6 +124,9 @@ class Veil:
         self.visible = False
         self.windows = []
         self.frost = None
+        self.width = 0
+        self.height = 0
+        self._bg = None
 
     def build(self):
         display = Gdk.Display.get_default()
@@ -136,6 +139,7 @@ class Veil:
             geo = display.get_monitor(i).get_geometry()
             width = max(width, geo.width)
             height = max(height, geo.height)
+        self.width, self.height = width, height
         if LOOK != "black":
             self.frost = frost_pixbuf(width, height)
         for i in range(display.get_n_monitors()):
@@ -152,6 +156,28 @@ class Veil:
             win.connect("delete-event", lambda *_: self.quit())
             win.fullscreen_on_monitor(screen, i)
             self.windows.append(win)
+        if LOOK != "black":
+            self._watch_wallpaper()
+
+    def _watch_wallpaper(self):
+        try:
+            settings = Gio.Settings.new("org.gnome.desktop.background")
+        except GLib.Error:
+            return
+        self._bg = settings
+        settings.connect("changed::picture-uri", self._on_wallpaper_changed)
+        settings.connect("changed::picture-uri-dark", self._on_wallpaper_changed)
+
+    def _on_wallpaper_changed(self, *_args):
+        self.refresh_frost()
+
+    def refresh_frost(self):
+        if LOOK == "black" or not self.windows or not self.width:
+            return
+        self.frost = frost_pixbuf(self.width, self.height)
+        for win in self.windows:
+            win.queue_draw()
+        print("veil: wallpaper changed; frost refreshed", file=sys.stderr)
 
     def set_visible(self, visible):
         if not self.windows:

@@ -11,7 +11,7 @@ On GNOME, a bundled Shell extension puts a **live blurred clone** of your real w
 ## What it does today
 
 - One shortcut, **Ctrl+Alt+H**, raises the curtain over every monitor; the same shortcut lowers it. `install.sh` registers it as a GNOME custom shortcut pointing at `veilctl toggle`.
-- **Escape** or a mouse click also lifts the curtain in the daemon's own window mode. With the Shell extension active, use the shortcut.
+- **Escape** or a mouse click also lifts the curtain, in both the Shell extension and the daemon's own window mode.
 - True live blur of your real windows when the bundled GNOME Shell extension is active. Without it, a frosted wallpaper look; `VEIL_LOOK=black` gives the plain black curtain.
 - `veilctl status / veil / unveil / toggle / quit` for scripting.
 - 100% offline. No network, no accounts, no telemetry, no special permissions.

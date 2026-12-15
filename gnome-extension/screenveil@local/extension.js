@@ -11,6 +11,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const BUS_NAME = 'org.screenveil.Veil';
@@ -35,6 +36,7 @@ export default class ScreenVeilBlur extends Extension {
         this._clone = null;
         this._tint = null;
         this._blur = null;
+        this._grab = null;
 
         this._exported = Gio.DBusExportedObject.wrapJSObject(IFACE_XML, this);
         this._exported.export(Gio.DBus.session, OBJECT_PATH);
@@ -99,20 +101,61 @@ export default class ScreenVeilBlur extends Extension {
 
         this._tint = new St.Widget({
             reactive: true,
+            can_focus: true,
             style: `background-color: ${TINT};`,
         });
         this._tint.set_position(0, 0);
         this._tint.set_size(width, height);
+        this._tint.connect('button-press-event', this._on_click.bind(this));
+        this._tint.connect('key-press-event', this._on_key.bind(this));
 
-        stage.add_child(this._clone);
-        stage.add_child(this._tint);
+        Main.uiGroup.add_child(this._clone);
+        Main.uiGroup.add_child(this._tint);
+
+        try {
+            this._grab = Main.pushModal(this._tint);
+        } catch (e) {
+            this._grab = null;
+            console.error(`screenveil: modal grab failed: ${e}`);
+        }
+        this._tint.grab_key_focus();
+
         this._visible = true;
         console.log('screenveil: veiled');
+    }
+
+    _on_click(_actor, _event) {
+        this._hide();
+        return Clutter.EVENT_STOP;
+    }
+
+    _on_key(_actor, event) {
+        const symbol = event.get_key_symbol();
+        const state = event.get_state();
+        if (symbol === Clutter.KEY_Escape) {
+            this._hide();
+            return Clutter.EVENT_STOP;
+        }
+        if (symbol === Clutter.KEY_h
+            && (state & Clutter.ModifierType.CONTROL_MASK)
+            && (state & Clutter.ModifierType.MOD1_MASK)) {
+            this._hide();
+            return Clutter.EVENT_STOP;
+        }
+        return Clutter.EVENT_PROPAGATE;
     }
 
     _hide() {
         if (!this._visible)
             return;
+        if (this._grab) {
+            try {
+                Main.popModal(this._grab);
+            } catch (e) {
+                console.error(`screenveil: popModal failed: ${e}`);
+            }
+            this._grab = null;
+        }
         if (this._tint) {
             this._tint.destroy();
             this._tint = null;

@@ -149,28 +149,42 @@ class Veil:
             win.fullscreen_on_monitor(screen, i)
             self.windows.append(win)
 
+    def _ext_proxy(self):
+        if self.ext is None:
+            conn = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            self.ext = Gio.DBusProxy.new_sync(
+                conn,
+                Gio.DBusProxyFlags.DO_NOT_AUTO_START
+                | Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES,
+                None,
+                EXT_BUS,
+                EXT_PATH,
+                EXT_IFACE,
+                None,
+            )
+        return self.ext
+
     def _ext_call(self, method):
         """Call the GNOME Shell extension; False if it is not available."""
         try:
-            if self.ext is None:
-                conn = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-                self.ext = Gio.DBusProxy.new_sync(
-                    conn,
-                    Gio.DBusProxyFlags.DO_NOT_AUTO_START
-                    | Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES,
-                    None,
-                    EXT_BUS,
-                    EXT_PATH,
-                    EXT_IFACE,
-                    None,
-                )
-            self.ext.call_sync(
+            self._ext_proxy().call_sync(
                 method, None, Gio.DBusCallFlags.NONE, 1500, None
             )
             return True
         except GLib.Error:
             self.ext = None
             return False
+
+    def current_visible(self):
+        """Visible state, preferring the Shell extension's own answer."""
+        try:
+            result = self._ext_proxy().call_sync(
+                "GetVisible", None, Gio.DBusCallFlags.NONE, 1500, None
+            )
+            return bool(result.unpack()[0])
+        except GLib.Error:
+            self.ext = None
+            return self.visible
 
     def set_visible(self, visible):
         if self._ext_call("Show" if visible else "Hide"):
@@ -220,11 +234,11 @@ def dispatch(command, veil):
     elif command == "unveil":
         veil.set_visible(False)
     elif command == "toggle":
-        veil.set_visible(not veil.visible)
+        veil.set_visible(not veil.current_visible())
     elif command == "quit":
         veil.quit()
     elif command == "status":
-        return "veiled" if veil.visible else "unveiled"
+        return "veiled" if veil.current_visible() else "unveiled"
     else:
         return "unknown command: %s" % command
     return "veiled" if veil.visible else "unveiled"
